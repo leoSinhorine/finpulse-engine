@@ -1,0 +1,30 @@
+# Python & Ambientes Virtuais
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+ENV/
+
+# Arquivos de Configuração e Chaves
+.env
+.env.local
+*.json
+*.pem
+*.key
+
+# Dados e Arquivos Pesados (Não subir bases massivas no Git)
+*.csv
+*.parquet
+*.xlsx
+*.zip
+*.json
+*.pbi
+*.pbix.lock
+
+# Arquivos de Sistema
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
