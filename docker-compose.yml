@@ -1,0 +1,125 @@
+# Airflow local do FinPulse Engine v2.
+#
+# * A imagem e construida a partir de docker/Dockerfile.airflow, que ja traz as
+#   dependencias do projeto.
+# * ./data e montada no container, entao os Parquets e o banco ficam no host.
+# * Com LocalExecutor as tarefas rodam dentro do scheduler. Por isso o limite de
+#   memoria dele e maior que o DUCKDB_MEMORY_LIMIT.
+# * O usuario admin/admin e so para uso local. Troque no .env se for expor.
+
+x-airflow-common: &airflow-common
+  build:
+    context: .
+    dockerfile: docker/Dockerfile.airflow
+  image: finpulse/airflow:2.9.3
+  environment: &airflow-common-env
+    AIRFLOW__CORE__EXECUTOR: LocalExecutor
+    AIRFLOW__DATABASE__SQL_ALCHEMY_CONN: postgresql+psycopg2://airflow:airflow@postgres/airflow
+    AIRFLOW__CORE__LOAD_EXAMPLES: 'false'
+    AIRFLOW__CORE__DAGS_ARE_PAUSED_AT_CREATION: 'true'
+    AIRFLOW__CORE__PARALLELISM: 4
+    AIRFLOW__CORE__MAX_ACTIVE_TASKS_PER_DAG: 2
+    AIRFLOW__SCHEDULER__MIN_FILE_PROCESS_INTERVAL: 30
+    PYTHONPATH: /opt/airflow/src
+    # --- Configuracao do FinPulse (lida por src/finpulse/config.py) ---
+    FINPULSE_HOME: /opt/airflow
+    FINPULSE_DATA_DIR: /opt/airflow/data
+    FINPULSE_LOG_LEVEL: ${FINPULSE_LOG_LEVEL:-INFO}
+    DUCKDB_MEMORY_LIMIT: ${DUCKDB_MEMORY_LIMIT:-2GB}
+    DUCKDB_THREADS: ${DUCKDB_THREADS:-4}
+    GEN_ROWS_PER_DAY: ${GEN_ROWS_PER_DAY:-50000}
+    GEN_USERS: ${GEN_USERS:-100000}
+    GEN_BATCH_SIZE: ${GEN_BATCH_SIZE:-50000}
+    GEN_SEED: ${GEN_SEED:-42}
+    BRONZE_WRITE_MODE: ${BRONZE_WRITE_MODE:-overwrite_partition}
+    FRAUD_CONTAMINATION: ${FRAUD_CONTAMINATION:-0.01}
+    FRAUD_TRAIN_SAMPLE: ${FRAUD_TRAIN_SAMPLE:-300000}
+    FRAUD_TRAIN_FRACTION: ${FRAUD_TRAIN_FRACTION:-0.8}
+    DW_TARGET: ${DW_TARGET:-sqlite}
+    DATABASE_URL: ${DATABASE_URL:-}
+  volumes:
+    - ./dags:/opt/airflow/dags
+    - ./src:/opt/airflow/src
+    - ./data:/opt/airflow/data
+    - ./logs:/opt/airflow/logs
+    - ./tests:/opt/airflow/tests
+  user: "${AIRFLOW_UID:-50000}:0"
+  depends_on:
+    postgres:
+      condition: service_healthy
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    environment:
+      POSTGRES_USER: airflow
+      POSTGRES_PASSWORD: airflow
+      POSTGRES_DB: airflow
+    volumes:
+      - postgres-db-volume:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "airflow"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+    restart: unless-stopped
+    deploy:
+      resources:
+        limits:
+          memory: ${POSTGRES_MEM_LIMIT:-512M}
+
+  airflow-init:
+    <<: *airflow-common
+    entrypoint: /bin/bash
+    command:
+      - -c
+      - |
+        airflow db migrate
+        airflow users create \
+          --username "${AIRFLOW_ADMIN_USER:-admin}" \
+          --password "${AIRFLOW_ADMIN_PASSWORD:-admin}" \
+          --firstname Leonardo --lastname Sinhorine \
+          --role Admin --email admin@finpulse.local || true
+        echo "Airflow inicializado."
+    restart: on-failure
+    depends_on:
+      postgres:
+        condition: service_healthy
+
+  airflow-webserver:
+    <<: *airflow-common
+    command: webserver
+    ports:
+      - "8080:8080"
+    healthcheck:
+      test: ["CMD", "curl", "--fail", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 5
+      start_period: 60s
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    deploy:
+      resources:
+        limits:
+          memory: ${WEBSERVER_MEM_LIMIT:-1G}
+
+  airflow-scheduler:
+    <<: *airflow-common
+    command: scheduler
+    restart: unless-stopped
+    depends_on:
+      airflow-init:
+        condition: service_completed_successfully
+    # Com LocalExecutor as tasks rodam aqui dentro. Este limite precisa ser
+    # maior que DUCKDB_MEMORY_LIMIT mais a folga do scikit-learn.
+    deploy:
+      resources:
+        limits:
+          memory: ${SCHEDULER_MEM_LIMIT:-4G}
+
+volumes:
+  postgres-db-volume:

@@ -1,5 +1,25 @@
-pyspark>=3.4.0
+# Dependencias do projeto FinPulse Engine v2.
+#
+# apache-airflow NAO entra aqui de proposito: ele ja vem na imagem base e
+# lista-lo faria o pip tentar reinstalar o proprio orquestrador durante o
+# build, que e a origem classica de imagem quebrada.
+#
+# O Dockerfile instala este arquivo com o constraints oficial da versao do
+# Airflow, o que impede que uma dessas libs arraste uma versao de sqlalchemy
+# ou pendulum incompativel com o scheduler.
+
+# Processamento
+polars>=0.20.31,<1.20
+pyarrow>=14.0.0
+duckdb>=0.10.0,<1.2
 pandas>=2.0.0
-pyarrow>=12.0.0
-duckdb>=0.8.0
+
+# Modelo
+scikit-learn>=1.4.0
+
+# Qualidade de dados
+pandera>=0.20.0
+
+# Configuracao e DW
 python-dotenv>=1.0.0
+psycopg2-binary>=2.9.0
