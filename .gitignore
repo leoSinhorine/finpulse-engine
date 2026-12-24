@@ -1,29 +1,35 @@
-# Python & Ambientes Virtuais
+# Python
 __pycache__/
 *.py[cod]
-*$py.class
 .venv/
 venv/
-env/
-ENV/
+.pytest_cache/
+.ruff_cache/
+.coverage
+htmlcov/
 
-# Arquivos de Configuração e Chaves
+# Segredos
 .env
-.env.local
-*.json
 *.pem
 *.key
 
-# Dados e Arquivos Pesados (Não subir bases massivas no Git)
-*.csv
+# Dados e artefatos pesados
+data/raw/
+data/processed/
+data/tmp/
+data/*.db
+data/*.db-wal
+data/*.db-shm
 *.parquet
-*.xlsx
-*.zip
-*.json
-*.pbi
-*.pbix.lock
+*.csv
 
-# Arquivos de Sistema
+# Airflow
+logs/
+airflow.cfg
+airflow.db
+standalone_admin_password.txt
+
+# Sistema
 .DS_Store
 Thumbs.db
 .vscode/

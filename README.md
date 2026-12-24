@@ -1,92 +1,181 @@
-# 🚀 FinPulse Engine — Transaction Analytics & Fraud Overview
+# FinPulse Engine v2
 
-![FinPulse Dashboard](img/FinPulse_Dashboard.gif)
+[![CI](https://github.com/leoSinhorine/finpulse-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/leoSinhorine/finpulse-engine/actions/workflows/ci.yml)
 
-## 📌 Sobre o Projeto
-O **FinPulse Engine** é uma solução *End-to-End* de engenharia e visualização de dados desenvolvida para monitoramento de transações financeiras e detecção de padrões de fraude em cenários de alto volume (*10+ milhões de linhas*).
+Pipeline de dados que gera transações financeiras **sintéticas**, organiza, valida e procura
+fraudes, com orquestração no Airflow e saída pronta para o Power BI.
 
-A solução engloba desde o pipeline de ETL automatizado em Python/PySpark até a modelagem dimensional (*Star Schema*) e construção de um painel interativo executivo focado em **Análise de Risco (Fraud Rate)** e **Monitoramento Operacional (TPV)**.
+## Problema
 
----
+Fraude é rara: aqui, cerca de 0,8% das compras. Uma equipe de análise só consegue revisar uma parte
+pequena do total. A pergunta do projeto é: **se só 1% das compras pode ser revisado, um modelo
+escolhe melhor do que uma regra simples?**
 
-## 📊 Highlights do Dashboard
-* **Volume Processado (TPV):** R$ 917,92 Mi em mais de 10 milhões de transações.
-* **Métricas Globais de Risco:** Monitoramento contínuo da taxa global de fraude (**0,81%**), identificando desvios e picos em séries temporais diárias.
-* **Análise por Canal de Pagamento:** Mapeamento da preferência de transações (**PIX representando 45,08%** do volume total).
-* **Análise Categorizada de Fraude:** Identificação detalhada das categorias mais críticas, com destaque para a área de **Transferência (0,83%)**.
+## Resultado
 
----
+Modelo e regra foram calibrados para sinalizar cerca de 1% das compras e medidos em 2 milhões de
+transações dos últimos 40 dias, que não entraram no treino.
 
-## 🏗️ Arquitetura da Solução
+| Método | Alertas | Precisão | Recall | F1 | PR-AUC |
+|---|---:|---:|---:|---:|---:|
+| Isolation Forest | 18.797 | 23,8% | 27,7% | 0,256 | 0,177 |
+| Regra simples, mesmo limite de alertas | 19.448 | 16,8% | 20,2% | 0,183 | 0,152 |
+| Regra simples, sem limite de alertas | 69.269 | 13,2% | 56,8% | 0,214 | 0,152 |
+| Sorteio (referência) | - | 0,8% | - | - | 0,008 |
 
-```text
-[ Dados Brutos / Parquet ] 
-           │
-           ▼
-[ Pipeline ETL em Python ] ──► Limpeza, Validação e Agregação
-           │
-           ▼
-[ Modelagem Star Schema ]  ──► fato_diaria_transacoes & Dimensões
-           │
-           ▼
-[ Dashboard Power BI ]      ──► Métricas DAX & UX/UI Executiva
+O modelo foi melhor com o mesmo esforço de revisão, mas o ganho é modesto: de cada 4 alertas, cerca
+de 3 são falsos. Sem limite de alertas, a regra encontra mais fraudes, ao custo de 3,7 vezes mais
+revisões.
+
+A regra dá um ponto por sinal: valor de pelo menos 5 vezes a média do cliente, 4 ou mais compras em
+1 hora, ou pelo menos 8 horas de distância do horário habitual. O valor relativo desempata.
+
+**Onde cada um acerta** (percentual sinalizado no teste):
+
+| Tipo de compra | Modelo | Regra (mesmo limite) |
+|---|---:|---:|
+| Fraude: várias compras seguidas | 71,9% | 4,0% |
+| Fraude: valor muito alto | 5,6% | 71,1% |
+| Fraude: horário incomum | 15,0% | 9,4% |
+| Fraude: discreta | 0,8% | 3,2% |
+| Legítima: várias compras seguidas | 53,8% | 0,8% |
+| Legítima: valor muito alto | 4,5% | 51,8% |
+
+Os dois se complementam: o modelo acha sequências de compras e a regra acha valores altos. Nenhum
+deles pega bem a fraude discreta.
+
+## Arquitetura
+
+```mermaid
+flowchart TD
+    A[Gerador<br/>NumPy + Polars] --> B[Bronze<br/>Parquet por dia]
+    B --> C[Gold<br/>DuckDB]
+    C --> D{Qualidade<br/>Pandera}
+    D --> E[Score de fraude<br/>Isolation Forest]
+    E --> F{Validação<br/>do score}
+    F --> G[(Data Warehouse<br/>SQLite)]
+    G -.-> H[Power BI]
 ```
 
----
+O Airflow executa essas seis tarefas em sequência, uma vez por dia. Se uma validação falha, nada é
+carregado no banco.
 
-## 🛠️ Tecnologias Utilizadas
+| Tabela | Uma linha por | Destino |
+|---|---|---|
+| `fato_diaria_transacoes` | dia, canal e categoria | Parquet e banco |
+| `dim_perfil_cliente` | cliente | Parquet e banco |
+| `fato_alertas_fraude` | compra sinalizada pelo modelo | Parquet e banco |
+| `fato_score_fraude` | compra | só Parquet |
 
-* **Linguagem & Processamento:** Python, PySpark, Pandas.
-* **Modelagem & Armazenamento:** SQL, Parquet, Star Schema.
-* **Data Visualization & Analytics:** Power BI, DAX (Data Analysis Expressions).
-* **Versionamento & Git:** Git, GitHub.
+### Decisões principais
 
----
+- **Rodar de novo não duplica.** Cada dia tem sua partição e sua semente. Reprocessar o dia
+  sobrescreve a partição com os mesmos dados.
+- **Sem olhar o futuro.** Média, desvio e horário habitual usam só as compras anteriores do cliente.
+- **Sem cola.** O rótulo, o cenário e o perfil usado pelo gerador não são features.
+- **Memória limitada.** O DuckDB calcula as features e grava em disco; a pontuação é feita em lotes.
 
-## 📁 Estrutura do Repositório
+## Painel no Power BI
 
-```text
-├── data/              # Instruções sobre os dados (não versionados via gitignore)
-├── src/               # Scripts Python de ETL e tratamento de dados
-│   └── etl_pipeline.py
-├── pbix/              # Arquivo de relatório do Power BI (.pbix)
-├── docs/              # Capturas de tela e assets do projeto
-│   └── dashboard.png
-├── .gitignore         # Arquivos ignorados pelo Git
-├── requirements.txt   # Dependências do projeto Python
-└── README.md          # Documentação principal
+![Painel do FinPulse com os dados da v1](img/dashboard-v1.gif)
+
+A imagem e o arquivo [`pbix/finpulse_dashboard.pbix`](pbix/finpulse_dashboard.pbix) ainda usam os
+dados da v1, por isso os valores são diferentes dos medidos abaixo. A v2 mantém as mesmas colunas. O
+código da v1 está na tag [`v1.0`](https://github.com/leoSinhorine/finpulse-engine/tree/v1.0).
+
+## Como a fraude é simulada
+
+Cada cliente tem valor típico, variação, horário habitual e frequência próprios. A fraude é um desvio
+desse perfil: compras seguidas, horário incomum ou valor alto. Para não ficar fácil demais:
+
+- 20% das fraudes são discretas, com valor só um pouco maior e no horário normal;
+- clientes legítimos também fazem compras seguidas, de valor alto ou em horário estranho;
+- o rótulo tem erro: 5% das fraudes não são reportadas e 0,05% das compras boas são contestadas.
+
+## Números medidos
+
+Base de 07/06/2026 a 23/12/2026, com 200 dias e 50 mil transações por dia:
+
+| Medida | Valor |
+|---|---:|
+| Transações sintéticas | 10.000.000 |
+| Clientes | 99.966 |
+| Volume simulado (TPV) | R$ 973,83 milhões |
+| Taxa de fraude (rótulo) | 0,81% |
+| Alertas do modelo | 96.111 |
+
+Tempo por etapa em um i5-12400F, com DuckDB limitado a 700 MB e 4 threads:
+
+| Etapa | Tempo |
+|---|---:|
+| Geração dos 10 milhões | 12 s |
+| Tabelas Gold | 1,8 s |
+| Qualidade da Gold | 0,2 s |
+| Features, treino e pontuação | 107 s |
+| Validação do score | 0,8 s |
+| Carga no banco | 0,5 s |
+
+No Airflow em Docker, a DAG completa levou cerca de 2 minutos sobre os 10 milhões de linhas. Rodei a
+mesma data duas vezes e comparei: as três tabelas do banco e as métricas ficaram idênticas.
+
+O pico de memória das etapas depois da geração foi de 903 MB. Os resultados do modelo estão em
+[`data/artifacts/metricas_modelo.json`](data/artifacts/metricas_modelo.json).
+
+## Como rodar
+
+Requisitos: Python 3.11 ou 3.12. Para o Airflow, Docker com pelo menos 4 GB de memória.
+
+### Sem Airflow
+
+```bash
+python -m venv .venv
+source .venv/bin/activate        # Windows: .venv\Scripts\activate
+pip install -r requirements-dev.txt
+export PYTHONPATH=src            # PowerShell: $env:PYTHONPATH = "src"
+
+# Base pequena: 30 dias com 5 mil transações
+python -m finpulse.cli generate --start 2026-06-01 --end 2026-06-30 --rows 5000
+python -m finpulse.cli analytics
+python -m finpulse.cli quality
+python -m finpulse.cli fraud
+python -m finpulse.cli load
 ```
 
----
+Para o volume final, use `--start 2026-06-07 --end 2026-12-23` sem `--rows`.
 
-## 🔧 Como Executar o Projeto
+### Com Airflow
 
-1. **Clonar o repositório:**
-   ```bash
-   git clone [https://github.com/leoSinhorine/finpulse-engine.git](https://github.com/leoSinhorine/finpulse-engine.git)
-   cd finpulse-engine
-   ```
+```bash
+cp .env.example .env
+docker compose build
+docker compose up -d
+```
 
-2. **Criar e ativar ambiente virtual:**
-   ```bash
-   python -m venv .venv
-   source .venv/bin/activate  # Linux/Mac
-   # ou
-   .venv\Scripts\activate     # Windows
-   ```
+Abra `http://localhost:8080` (usuário e senha locais no `.env`) e ative a DAG `finpulse_pipeline`.
+Gere alguns dias pela linha de comando antes: com um único dia não há como separar treino e teste.
 
-3. **Instalar dependências:**
-   ```bash
-   pip install -r requirements.txt
-   ```
+### Testes
 
-4. **Executar o Pipeline de Dados:**
-   ```bash
-   python src/etl_pipeline.py
-   ```
+```bash
+ruff check .
+pytest
+```
 
----
+São 23 testes, com dados pequenos em pasta temporária. O GitHub Actions roda lint e testes a cada
+push na `main` e em pull requests.
 
-## 👤 Autor
-Desenvolvido por **Leonardo Freitas Sinhorine**.  
-[![LinkedIn](img/FinPulse_Dashboard.gif)](https://www.linkedin.com/in/leonardo-sinhorine-b42b9b302/)
+## Limitações
+
+- **Os dados são sintéticos.** Os resultados não indicam desempenho com fraudes reais.
+- Os padrões de fraude foram definidos por mim, e as features medem comportamentos parecidos. Em
+  dados reais, o desempenho pode ser bem diferente.
+- Canal e categoria são sorteados sem relação com fraude. Diferenças entre eles no dashboard são
+  acaso.
+- O modelo é treinado de novo a cada execução, sobre todo o histórico. Em produção, treino e
+  pontuação seriam separados.
+- A carga recria as tabelas do banco a cada execução, em vez de ser incremental.
+- O código aceita Postgres como destino (`DW_TARGET=postgres`), mas só a carga em SQLite é testada.
+
+## Autor
+
+Leonardo Freitas Sinhorine · [LinkedIn](https://www.linkedin.com/in/leonardo-sinhorine)

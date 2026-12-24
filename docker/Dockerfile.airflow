@@ -1,0 +1,30 @@
+# Imagem do Airflow com as dependencias do FinPulse.
+
+ARG AIRFLOW_VERSION=2.9.3
+ARG PYTHON_VERSION=3.11
+
+FROM apache/airflow:${AIRFLOW_VERSION}-python${PYTHON_VERSION}
+
+ARG AIRFLOW_VERSION
+ARG PYTHON_VERSION
+
+USER root
+# curl e usado pelo healthcheck do webserver; build-essential cobre wheels
+# que eventualmente precisem compilar em arquitetura ARM (Apple Silicon).
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends curl build-essential \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
+
+USER airflow
+
+COPY requirements.txt /tmp/requirements.txt
+
+# O constraints oficial garante que nenhuma dependencia do projeto substitua
+# uma versao que o Airflow depende para funcionar.
+RUN pip install --no-cache-dir -r /tmp/requirements.txt \
+    --constraint "https://raw.githubusercontent.com/apache/airflow/constraints-${AIRFLOW_VERSION}/constraints-${PYTHON_VERSION}.txt"
+
+ENV PYTHONPATH=/opt/airflow/src \
+    PYTHONDONTWRITEBYTECODE=1 \
+    PYTHONUNBUFFERED=1

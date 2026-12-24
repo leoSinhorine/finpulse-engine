@@ -1,0 +1,93 @@
+{
+  "linhas_pontuadas": 10000000,
+  "linhas_treino": 300145,
+  "alertas_total": 96111,
+  "inicio_teste": "2026-11-14",
+  "linhas_teste": 2000000,
+  "parametros": {
+    "features": [
+      "log_valor",
+      "desvio_valor",
+      "distancia_hora",
+      "log_compras_1h",
+      "log_min_desde_ultima"
+    ],
+    "n_estimators": 150,
+    "orcamento_alertas": 0.01,
+    "regra": "1 ponto por sinal: valor >= 5x a media do cliente, >= 4 compras em 1 hora, >= 8 horas do horario habitual. Desempate pelo valor relativo."
+  },
+  "taxa_fraude_teste": 0.0081,
+  "isolation_forest": {
+    "alertas": 18797,
+    "tp": 4467,
+    "fp": 14330,
+    "fn": 11651,
+    "precision": 0.2376,
+    "recall": 0.2771,
+    "f1": 0.2559,
+    "pr_auc": 0.1774
+  },
+  "regra_simples": {
+    "alertas": 19448,
+    "tp": 3259,
+    "fp": 16189,
+    "fn": 12859,
+    "precision": 0.1676,
+    "recall": 0.2022,
+    "f1": 0.1833,
+    "pr_auc": 0.1516
+  },
+  "regra_sem_limite": {
+    "alertas": 69269,
+    "tp": 9152,
+    "fp": 60117,
+    "fn": 6966,
+    "precision": 0.1321,
+    "recall": 0.5678,
+    "f1": 0.2144,
+    "pr_auc": 0.1516
+  },
+  "sinalizados_por_cenario": {
+    "FRAUDE_DISCRETA": {
+      "transacoes": 3242,
+      "modelo": 0.008,
+      "regra": 0.0324
+    },
+    "FRAUDE_HORARIO": {
+      "transacoes": 3210,
+      "modelo": 0.1502,
+      "regra": 0.0935
+    },
+    "FRAUDE_RAJADA": {
+      "transacoes": 5521,
+      "modelo": 0.7189,
+      "regra": 0.0397
+    },
+    "FRAUDE_VALOR": {
+      "transacoes": 3915,
+      "modelo": 0.0557,
+      "regra": 0.7111
+    },
+    "LEGITIMO_HORARIO": {
+      "transacoes": 40028,
+      "modelo": 0.0221,
+      "regra": 0.0049
+    },
+    "LEGITIMO_RAJADA": {
+      "transacoes": 12113,
+      "modelo": 0.5379,
+      "regra": 0.0081
+    },
+    "LEGITIMO_VALOR": {
+      "transacoes": 20136,
+      "modelo": 0.0448,
+      "regra": 0.5184
+    },
+    "NORMAL": {
+      "transacoes": 1911835,
+      "modelo": 0.003,
+      "regra": 0.0028
+    }
+  },
+  "elapsed_seconds": 80.7
+}
