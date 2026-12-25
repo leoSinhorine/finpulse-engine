@@ -77,11 +77,30 @@ carregado no banco.
 
 ## Painel no Power BI
 
-![Painel do FinPulse com os dados da v1](img/dashboard-v1.gif)
+O arquivo está em [`pbix/finpulse_dashboard.pbix`](pbix/finpulse_dashboard.pbix) e já traz os dados
+carregados. Ele tem duas páginas.
 
-A imagem e o arquivo [`pbix/finpulse_dashboard.pbix`](pbix/finpulse_dashboard.pbix) ainda usam os
-dados da v1, por isso os valores são diferentes dos medidos abaixo. A v2 mantém as mesmas colunas. O
-código da v1 está na tag [`v1.0`](https://github.com/leoSinhorine/finpulse-engine/tree/v1.0).
+**Visão geral:** volume, ticket e fraude, com filtros de período, meio de pagamento e categoria.
+
+![Página Visão geral do painel](img/dashboard.png)
+
+A **taxa de fraude por valor (2,83%)** divide os reais em fraude pelo volume total. A **taxa por
+quantidade (0,81%)** divide o número de fraudes pelo número de transações. A primeira é maior porque
+as fraudes simuladas têm, em média, valor mais alto.
+
+**Detecção de fraude:** resultado do modelo no período de teste, comparado com a regra simples.
+
+![Página Detecção de fraude do painel](img/dashboard-fraude.png)
+
+O modelo encontra melhor as compras em sequência, e a regra encontra melhor os valores muito altos.
+Os dois também erram mais com clientes legítimos que se comportam desse mesmo jeito.
+
+Para atualizar os dados no seu computador, mude o parâmetro `PastaProjeto` em **Transformar dados >
+Editar parâmetros** para a pasta do projeto e clique em **Atualizar**. As datas de teste citadas no
+texto da segunda página são fixas.
+
+O código da primeira versão está na tag
+[`v1.0`](https://github.com/leoSinhorine/finpulse-engine/tree/v1.0).
 
 ## Como a fraude é simulada
 
@@ -101,7 +120,8 @@ Base de 07/06/2026 a 23/12/2026, com 200 dias e 50 mil transações por dia:
 | Transações sintéticas | 10.000.000 |
 | Clientes | 99.966 |
 | Volume simulado (TPV) | R$ 973,83 milhões |
-| Taxa de fraude (rótulo) | 0,81% |
+| Taxa de fraude por quantidade (rótulo) | 0,81% |
+| Taxa de fraude por valor (rótulo) | 2,83% |
 | Alertas do modelo | 96.111 |
 
 Tempo por etapa em um i5-12400F, com DuckDB limitado a 700 MB e 4 threads:
